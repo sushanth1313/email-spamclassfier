@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Email Spam Classifier</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <div class="badge">ML Powered • BernoulliNB</div>
+      <h1>Email Spam Classifier</h1>
+      <p>Paste an email or message below to check whether it is <strong>Spam</strong> or <strong>Not Spam (Ham)</strong>.</p>
+    </header>
+
+    <section class="card">
+      <form id="classifier-form">
+        <label for="email-input" class="input-label">Email / Message Content</label>
+        <textarea
+          id="email-input"
+          rows="7"
+          placeholder="Paste the email subject and body here..."
+          required
+        ></textarea>
+
+        <div class="samples">
+          <span>Try a sample:</span>
+          <button type="button" class="sample-btn" data-sample="spam">Spam Sample</button>
+          <button type="button" class="sample-btn" data-sample="ham">Ham Sample</button>
+          <button type="button" class="sample-btn clear-btn" id="clear-btn">Clear</button>
+        </div>
+
+        <button type="submit" class="submit-btn" id="submit-btn">Classify Email</button>
+      </form>
+
+      <div id="result-box" class="result hidden" aria-live="polite">
+        <div class="result-header">
+          <span id="result-badge" class="result-badge"></span>
+          <span id="result-confidence" class="result-confidence"></span>
+        </div>
+
+        <div class="prob-bars">
+          <div class="prob-row">
+            <span>Spam Probability</span>
+            <span id="spam-prob-text">0%</span>
+          </div>
+          <div class="bar-track">
+            <div id="spam-bar" class="bar-fill spam-fill"></div>
+          </div>
+
+          <div class="prob-row">
+            <span>Ham (Safe) Probability</span>
+            <span id="ham-prob-text">0%</span>
+          </div>
+          <div class="bar-track">
+            <div id="ham-bar" class="bar-fill ham-fill"></div>
+          </div>
+        </div>
+
+        <details class="tokens-details">
+          <summary>Preprocessed Tokens</summary>
+          <p id="transformed-output" class="tokens-text"></p>
+        </details>
+      </div>
+
+      <div id="error-box" class="error hidden"></div>
+    </section>
+  </main>
+
+  <script>
+    const form = document.getElementById("classifier-form");
+    const emailInput = document.getElementById("email-input");
+    const submitBtn = document.getElementById("submit-btn");
+    const resultBox = document.getElementById("result-box");
+    const resultBadge = document.getElementById("result-badge");
+    const resultConfidence = document.getElementById("result-confidence");
+    const spamProbText = document.getElementById("spam-prob-text");
+    const hamProbText = document.getElementById("ham-prob-text");
+    const spamBar = document.getElementById("spam-bar");
+    const hamBar = document.getElementById("ham-bar");
+    const transformedOutput = document.getElementById("transformed-output");
+    const errorBox = document.getElementById("error-box");
+
+    const SAMPLES = {
+      spam: "URGENT! You have won a FREE $1,000 gift card! Click the link now to claim your prize before it expires: http://bit.ly/claim-now",
+      ham: "Hi team, just a reminder that our project sync is scheduled for tomorrow at 10:30 AM. Let me know if you need the agenda beforehand."
+    };
+
+    document.querySelectorAll(".sample-btn[data-sample]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        emailInput.value = SAMPLES[btn.dataset.sample];
+        errorBox.classList.add("hidden");
+      });
+    });
+
+    document.getElementById("clear-btn").addEventListener("click", () => {
+      emailInput.value = "";
+      resultBox.classList.add("hidden");
+      errorBox.classList.add("hidden");
+      emailInput.focus();
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = emailInput.value.trim();
+      errorBox.classList.add("hidden");
+
+      if (!text) {
+        errorBox.textContent = "Please enter an email or message to classify.";
+        errorBox.classList.remove("hidden");
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Classifying...";
+
+      try {
+        const res = await fetch("/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.error || "Classification failed.");
+        }
+
+        resultBox.classList.remove("hidden", "is-spam", "is-ham");
+        resultBox.classList.add(data.is_spam ? "is-spam" : "is-ham");
+
+        resultBadge.textContent = data.label;
+        resultConfidence.textContent = `${data.confidence}% confidence`;
+        spamProbText.textContent = `${data.spam_probability}%`;
+        hamProbText.textContent = `${data.ham_probability}%`;
+        spamBar.style.width = `${data.spam_probability}%`;
+        hamBar.style.width = `${data.ham_probability}%`;
+        transformedOutput.textContent = data.transformed_text || "(no valid tokens after preprocessing)";
+      } catch (err) {
+        resultBox.classList.add("hidden");
+        errorBox.textContent = err.message;
+        errorBox.classList.remove("hidden");
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Classify Email";
+      }
+    });
+  </script>
+</body>
+</html>
